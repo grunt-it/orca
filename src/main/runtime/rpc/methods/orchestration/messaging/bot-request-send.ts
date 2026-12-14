@@ -42,7 +42,8 @@ import { resolveBareOrchestrationRecipient } from './recipient-routing'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { handoffMailbox } from '../../../../orchestration/dock/worker-dock-delegations'
 import { statusNoteInstead } from './bot-status-note'
-import { groupRequestChat } from './bot-group-request-chat'
+import { routedToRequestOrigin } from './bot-request-origin-chat'
+import { assertGroupPeerSender, groupRequestChat } from './bot-group-request-chat'
 import type { SendBotRequestArgs, SendParamsInput } from './bot-request-send-args'
 
 /** Mail that reaches a bot, by any address, is held to who the sending turn is for; null for other mail. */
@@ -73,11 +74,7 @@ export async function sendToBot(
   }
   const receiving = mail.newChat ? { ...found, newChat: true } : found
   const callerSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
-  if (mail.to.includes('bot-group-member-') && !isBotGroupMemberSession(callerSessionId)) {
-    throw new Error(
-      'Group bot sessions accept peer requests only from current members of their own group.'
-    )
-  }
+  assertGroupPeerSender(mail.to, callerSessionId)
   const acting = await readActingSender(runtime, db, callerSessionId, mail, receiving)
   if (!acting) {
     return null
@@ -91,7 +88,7 @@ export async function sendToBot(
     runtime,
     db,
     ...mail,
-    receiving,
+    ...(await routedToRequestOrigin(runtime, acting, receiving, mail)),
     acting,
     senderRunId: mail.routing.run?.id,
     senderPaneKey: mail.sender.paneKey ?? undefined,

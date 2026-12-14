@@ -3,6 +3,16 @@ import type { GroupPeerScope } from '../../../../../bots/bot-group-peer-requests
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { toOtherChat } from './bot-chat-self-mail'
 import type { ReceivingBot } from './bot-recipient'
+import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
+
+/** Mail to a group's bot session comes only from a session of that group. */
+export function assertGroupPeerSender(to: string, callerSessionId: string | undefined): void {
+  if (to.includes('bot-group-member-') && !isBotGroupMemberSession(callerSessionId)) {
+    throw new Error(
+      'Group bot sessions accept peer requests only from current members of their own group.'
+    )
+  }
+}
 
 /** The chat a request lands in: the chat it names (null: none), or for a group member the target's
  *  chat in its group. Refuses `--chat new` there, and a chat the sender named (by `--chat` or address)
