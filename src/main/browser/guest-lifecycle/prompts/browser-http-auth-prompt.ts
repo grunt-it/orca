@@ -2,6 +2,36 @@ import type { BrowserHttpAuthCredentials } from '../../../../shared/browser/prom
 import { browserManager } from '../manager/browser-manager'
 import { browserPagePromptOrigin, openBrowserPagePrompt } from './browser-page-prompts'
 
+type ProgrammedGuestHttpAuth = {
+  origin: string | null
+  username: string
+  password: string
+}
+
+const programmedCredentialsByGuestId = new Map<number, ProgrammedGuestHttpAuth>()
+const programmedCleanupAttachedGuestIds = new Set<number>()
+
+export function setBrowserGuestHttpAuthCredentials(
+  guest: Electron.WebContents,
+  username: string,
+  password: string
+): { ok: true; origin: string | null } {
+  const origin = browserPagePromptOrigin(guest.getURL())
+  programmedCredentialsByGuestId.set(guest.id, { origin, username, password })
+  if (!programmedCleanupAttachedGuestIds.has(guest.id)) {
+    programmedCleanupAttachedGuestIds.add(guest.id)
+    guest.once('destroyed', () => {
+      clearBrowserGuestHttpAuthCredentials(guest.id)
+    })
+  }
+  return { ok: true, origin }
+}
+
+export function clearBrowserGuestHttpAuthCredentials(guestWebContentsId: number): void {
+  programmedCredentialsByGuestId.delete(guestWebContentsId)
+  programmedCleanupAttachedGuestIds.delete(guestWebContentsId)
+}
+
 function parseCredentials(value: unknown): BrowserHttpAuthCredentials | undefined {
   if (
     typeof value === 'object' &&
@@ -32,6 +62,18 @@ export function handleBrowserGuestLogin(
   // Cross-origin subresources must not trigger password prompts.
   if (!details.isRequestForNavigation && origin !== browserPagePromptOrigin(guest.getURL())) {
     return
+  }
+  const programmed = programmedCredentialsByGuestId.get(guest.id)
+  if (programmed) {
+    // Latch on first navigation challenge when credentials were set on an empty/about:blank tab.
+    if (programmed.origin === null && details.isRequestForNavigation) {
+      programmed.origin = origin
+    }
+    if (programmed.origin === origin && details.firstAuthAttempt) {
+      event.preventDefault()
+      callback(programmed.username, programmed.password)
+      return
+    }
   }
   const opening = openBrowserPagePrompt({
     kind: 'http-auth',
