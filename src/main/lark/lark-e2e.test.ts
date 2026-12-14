@@ -443,7 +443,8 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
     })
     const inactiveProbe = await restClient.probeAccess()
     expect(inactiveProbe.status).toBe('pending_enable')
-    expect(inactiveProbe.groupMsgStatus).toBe('pending_enable')
+    expect(inactiveProbe.groupMsgStatus).toBe('pending_admin')
+    expect(inactiveProbe.appEnabled).toBe(false)
 
     const scoutBase = {
       appId: APP_SCOUT,
@@ -457,12 +458,14 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
     const pendingProbe = await restClient.probeAccess()
     expect(pendingProbe.status).toBe('pending_admin')
     expect(pendingProbe.groupMsgStatus).toBe('pending_admin')
+    expect(pendingProbe.appEnabled).toBe(true)
 
     // The probe reads one chat's messages; with no chat it reports the scope as untested.
     server.registerApp({ ...scoutBase, groupMsgMissing: false })
     const approvedProbe = await restClient.probeAccess()
     expect(approvedProbe.status).toBe('connected')
     expect(approvedProbe.groupMsgStatus).toBe('active')
+    expect(approvedProbe.appEnabled).toBe(true)
 
     // 5) Unmentioned thread follow-up routes in; forced WS drop + reconnect deduplicates replayed message_id.
     await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
